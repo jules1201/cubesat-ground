@@ -35,14 +35,24 @@ jobs:
       - name: Installer les dépendances npm
         run: npm ci
 
-      - name: Exécuter les tests unitaires
-        run: npm run test:unit
+      - name: Exécuter les tests unitaires avec couverture
+        run: npm run test:coverage
+
+      - name: Générer le badge et le rapport de couverture
+        run: npm run coverage:badge
 
       - name: Installer Chromium (headless shell) et ses dépendances
         run: npx playwright install --with-deps --only-shell chromium
         
       - name: Exécuter les tests fonctionnels (E2E)
         run: npm run test:e2e
+
+      - name: Publier le badge et le rapport de couverture en artefact
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: coverage-report/
+          retention-days: 7
 
       - name: Publier le rapport Playwright en cas d'échec
         if: failure()
@@ -51,6 +61,34 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  publish-coverage-badge:
+    needs: test-and-verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: "gh-pages-badge"
+      cancel-in-progress: false
+    steps:
+      - name: Récupérer les sources
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Télécharger le badge de couverture
+        uses: actions/download-artifact@v7
+        with:
+          name: coverage-report
+          path: coverage-report
+
+      - name: Publier le badge sur la branche gh-pages
+        uses: JamesIves/github-pages-deploy-action@v4
+        with:
+          branch: gh-pages
+          folder: coverage-report
 
   deploy-pages:
     needs: test-and-verify
